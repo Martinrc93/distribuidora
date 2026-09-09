@@ -123,11 +123,11 @@ exports.createVenta = async (ventaData) => {
         });
 
         // 1. Crear la cabecera de la Venta con total y ganancia iniciales en 0
-        // Se crea con ordenImpresion: 0 para que al normalizar sea el primer elemento
+        // Se crea con el orden indicado o 0 para que al normalizar sea el primer elemento
         const nuevaVenta = await Venta.create({
             empleadoId: ventaData.empleadoId,
             clienteId: ventaData.clienteId,
-            ordenImpresion: 0,
+            ordenImpresion: (ventaData.ordenImpresion !== undefined && ventaData.ordenImpresion !== null) ? ventaData.ordenImpresion : 0,
             total: 0,
             ganancia: 0,
             activo: true,
@@ -684,9 +684,12 @@ exports.normalizarOrdenesDia = async (fecha, transaction = null) => {
     }
 
     try {
-        const year = fecha.getFullYear();
-        const month = String(fecha.getMonth() + 1).padStart(2, '0');
-        const day = String(fecha.getDate()).padStart(2, '0');
+        const d = (fecha instanceof Date) ? fecha : new Date(fecha);
+        if (isNaN(d.getTime())) return;
+
+        const year = d.getFullYear();
+        const month = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
         const startOfDay = new Date(`${year}-${month}-${day}T00:00:00.000`);
         const endOfDay = new Date(`${year}-${month}-${day}T23:59:59.999`);
 

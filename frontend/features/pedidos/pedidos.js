@@ -13,6 +13,30 @@ function formatProductName(product) {
     return formattedBrand ? `${formattedBrand} - ${product.nombre}` : product.nombre;
 }
 
+function parseDateToTimestamp(fechaStr) {
+    if (!fechaStr) return 0;
+    if (typeof fechaStr === 'number') return fechaStr;
+    const str = String(fechaStr).trim();
+    if (!str) return 0;
+
+    // Check format DD/MM/YYYY HH:mm or DD/MM/YYYY
+    const dmyMatch = str.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?/);
+    if (dmyMatch) {
+        const [, day, month, year, hours = 0, minutes = 0, seconds = 0] = dmyMatch;
+        return new Date(Number(year), Number(month) - 1, Number(day), Number(hours), Number(minutes), Number(seconds)).getTime() || 0;
+    }
+
+    // Check format YYYY-MM-DD HH:mm:ss or YYYY-MM-DD
+    const ymdMatch = str.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T\s](\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?/);
+    if (ymdMatch) {
+        const [, year, month, day, hours = 0, minutes = 0, seconds = 0] = ymdMatch;
+        return new Date(Number(year), Number(month) - 1, Number(day), Number(hours), Number(minutes), Number(seconds)).getTime() || 0;
+    }
+
+    const d = new Date(str);
+    return isNaN(d.getTime()) ? 0 : d.getTime();
+}
+
 function sortVentasPorOrdenImpresion(ventasParaOrdenar = []) {
     const empSelect = document.getElementById('filtroEmpleadoSelect');
     const hasEmployeeFilter = empSelect && empSelect.value !== '';
@@ -45,8 +69,8 @@ function sortVentasPorOrdenImpresion(ventasParaOrdenar = []) {
             return aOrden - bOrden;
         }
 
-        const aFecha = new Date(a.fechaEmision || 0).getTime();
-        const bFecha = new Date(b.fechaEmision || 0).getTime();
+        const aFecha = parseDateToTimestamp(a.fechaEmision);
+        const bFecha = parseDateToTimestamp(b.fechaEmision);
         if (aFecha !== bFecha) {
             return aFecha - bFecha;
         }
@@ -109,9 +133,33 @@ let fpMin = null;
 let fpMax = null;
 let fpNuevoPedido = null;
 let fpEditPedido = null;
+let lastInitializedDate = null;
+
+function verificarCambioDeDia() {
+    const todayStr = getLocalDateStr();
+    if (lastInitializedDate && todayStr !== lastInitializedDate) {
+        const fechaMinEl = document.getElementById('fechaMinInput');
+        const fechaMaxEl = document.getElementById('fechaMaxInput');
+
+        // Si los filtros estaban apuntando al día de "hoy" previo, actualizarlos al nuevo día
+        if (fechaMinEl && fechaMaxEl && fechaMinEl.value === lastInitializedDate && fechaMaxEl.value === lastInitializedDate) {
+            lastInitializedDate = todayStr;
+            if (fpMin) fpMin.setDate(todayStr);
+            if (fpMax) fpMax.setDate(todayStr);
+            cargarVentas(true);
+        } else {
+            lastInitializedDate = todayStr;
+        }
+
+        if (fpNuevoPedido) {
+            fpNuevoPedido.setDate(todayStr, true);
+        }
+    }
+}
 
 function inicializarFiltroFechas() {
     const todayStr = getLocalDateStr();
+    lastInitializedDate = todayStr;
     
     // Inicializar Flatpickr con idioma español y formato d/m/Y
     fpMin = flatpickr("#fechaMinInput", {
@@ -2645,11 +2693,21 @@ function inicializarEventos() {
     if (btnFechaHoy) {
         btnFechaHoy.addEventListener('click', () => {
             const todayStr = getLocalDateStr();
+            lastInitializedDate = todayStr;
             if (fpMin) fpMin.setDate(todayStr);
             if (fpMax) fpMax.setDate(todayStr);
             cargarVentas();
         });
     }
+
+    // Monitoreo de cambio de día al hacer foco en la ventana, al volver de suspensión o por intervalo
+    window.addEventListener('focus', verificarCambioDeDia);
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+            verificarCambioDeDia();
+        }
+    });
+    setInterval(verificarCambioDeDia, 60000);
 }
 
 /**

@@ -249,5 +249,84 @@ describe('Venta ordenImpresion Integration Tests', () => {
             const updatedVenta = await Venta.findByPk(venta1.id);
             expect(updatedVenta.clienteId).toBe(clienteNuevo.id);
         });
+
+        test('should create a scheduled order for tomorrow and filter it properly by date', async () => {
+            const today = new Date();
+            const tomorrow = new Date(today);
+            tomorrow.setDate(today.getDate() + 1);
+
+            const formatYMD = (d) => {
+                const y = d.getFullYear();
+                const m = String(d.getMonth() + 1).padStart(2, '0');
+                const day = String(d.getDate()).padStart(2, '0');
+                return `${y}-${m}-${day}`;
+            };
+
+            const todayStr = formatYMD(today);
+            const tomorrowStr = formatYMD(tomorrow);
+
+            const resCreate = await request(app)
+                .post('/ventas')
+                .send({
+                    empleadoId: empleado.id,
+                    clienteId: cliente.id,
+                    fechaEmision: tomorrowStr,
+                    detalles: [
+                        { productoId: 1, precioId: 1, cantidad: 2.0, precio: 100.0 }
+                    ]
+                });
+
+            expect(resCreate.status).toBe(201);
+            const ventaId = resCreate.body.id;
+
+            // No debe aparecer en el filtro de hoy
+            const resHoy = await request(app)
+                .get(`/ventas?fechaMin=${todayStr}&fechaMax=${todayStr}`);
+            expect(resHoy.status).toBe(200);
+            expect(resHoy.body.data.some(v => v.id === ventaId)).toBe(false);
+
+            // Debe aparecer en el filtro de mañana
+            const resManiana = await request(app)
+                .get(`/ventas?fechaMin=${tomorrowStr}&fechaMax=${tomorrowStr}`);
+            expect(resManiana.status).toBe(200);
+            expect(resManiana.body.data.some(v => v.id === ventaId)).toBe(true);
+
+            // Verificar que fecha_emision en la base de datos se mantiene en el día de mañana
+            const ventaDb = await Venta.findByPk(ventaId);
+            const fechaEmisionDb = new Date(ventaDb.fechaEmision);
+            expect(fechaEmisionDb.getDate()).toBe(tomorrow.getDate());
+            expect(fechaEmisionDb.getMonth()).toBe(tomorrow.getMonth());
+        });
+
+        test('should order scheduled and newly added orders correlatively for the same day', async () => {
+            const dia = '2026-11-20';
+
+            const res1 = await request(app)
+                .post('/ventas')
+                .send({
+                    empleadoId: empleado.id,
+                    clienteId: cliente.id,
+                    fechaEmision: dia,
+                    detalles: [{ productoId: 1, precioId: 1, cantidad: 1.0, precio: 100.0 }]
+                });
+            expect(res1.status).toBe(201);
+
+            const res2 = await request(app)
+                .post('/ventas')
+                .send({
+                    empleadoId: empleado.id,
+                    clienteId: cliente.id,
+                    fechaEmision: dia,
+                    detalles: [{ productoId: 1, precioId: 1, cantidad: 2.0, precio: 100.0 }]
+                });
+            expect(res2.status).toBe(201);
+
+            const resDia = await request(app)
+                .get(`/ventas?fechaMin=${dia}&fechaMax=${dia}`);
+            expect(resDia.status).toBe(200);
+            expect(resDia.body.data.length).toBe(2);
+            const ordenes = resDia.body.data.map(v => v.ordenImpresion).sort();
+            expect(ordenes).toEqual([1, 2]);
+        });
     });
 });
