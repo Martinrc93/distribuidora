@@ -1,0 +1,30 @@
+diff --git a/node_modules/whatsapp-web.js/src/util/Injected/Utils.js b/node_modules/whatsapp-web.js/src/util/Injected/Utils.js
+index 540078a..79a35e7 100644
+--- a/node_modules/whatsapp-web.js/src/util/Injected/Utils.js
++++ b/node_modules/whatsapp-web.js/src/util/Injected/Utils.js
+@@ -483,6 +483,10 @@ exports.LoadUtils = () => {
+             ...extraOptions,
+         };
+ 
++        // MediaData has enumerable private __x_id that collides with Msg id
++        delete message.__x_id;
++        message.id = newMsgKey;
++
+         // Bot's won't reply if canonicalUrl is set (linking)
+         if (botOptions) {
+             delete message.canonicalUrl;
+@@ -580,9 +584,11 @@ exports.LoadUtils = () => {
+ 
+         if (options.waitUntilMsgSent) await sendMsgResultPromise;
+ 
+-        return window
+-            .require('WAWebCollections')
+-            .Msg.get(newMsgKey._serialized);
++        const keyStr = newMsgKey._serialized || (newMsgKey.toString ? newMsgKey.toString() : String(newMsgKey));
++        return (
++            window.require('WAWebCollections').Msg.get(keyStr) ||
++            message
++        );
+     };
+ 
+     window.WWebJS.editMessage = async (msg, content, options = {}) => {
