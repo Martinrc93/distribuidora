@@ -1651,6 +1651,26 @@ function imprimirTodosLosPedidos() {
     }
 }
 
+// Un único lienzo para todo el lote puede superar el límite del navegador
+// y producir páginas en blanco. Cada captura se agrega al mismo documento.
+async function generarPdfPedidos(element, opt) {
+    const tickets = element.querySelectorAll(':scope > .ticket-pedido-print');
+    if (!tickets.length) throw new Error('No hay pedidos para generar el PDF.');
+
+    let pdf;
+    for (const ticket of tickets) {
+        const section = element.cloneNode(false);
+        section.appendChild(ticket.cloneNode(true));
+        const worker = html2pdf().set(opt).from(section);
+        if (pdf) {
+            pdf.addPage();
+            worker.set({ pdf });
+        }
+        pdf = await worker.toPdf().get('pdf');
+    }
+    return pdf.output('datauristring');
+}
+
 function enviarTodosLosPedidosWSP() {
     if (generarTodosLosPedidosHtml()) {
         const todayStr = getLocalDateStr();
@@ -1959,7 +1979,9 @@ function enviarPDFPorWhatsApp(elementId, filename, defaultPhone = '', context = 
                 pagebreak:    { mode: ['css', 'legacy'] }
             };
 
-            const pdfBase64DataUri = await html2pdf().set(opt).from(element).outputPdf('datauristring');
+            const pdfBase64DataUri = context === 'todos_los_pedidos'
+                ? await generarPdfPedidos(element, opt)
+                : await html2pdf().set(opt).from(element).outputPdf('datauristring');
             
             // Reestablecer clases y estilos originales inmediatamente tras la captura
             element.classList.add('d-none');
